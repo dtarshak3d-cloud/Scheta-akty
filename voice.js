@@ -1,5 +1,5 @@
-const $ = id => document.getElementById(id);
-let orderItems = [];
+if (!window.$) window.$ = id => document.getElementById(id);
+window.orderItems = window.orderItems || [];
 
 function initPriceSelect() {
   const colInp = $('pCol');
@@ -80,12 +80,14 @@ function renderItems() {
     ? `${total.toLocaleString('ru-RU')} ₽ <span style="font-size:11px;font-weight:400">(прайс ${subTotal.toLocaleString('ru-RU')} ₽ − скидка ${discPct}%: ${discSum.toLocaleString('ru-RU')} ₽)</span>`
     : `${total.toLocaleString('ru-RU')} ₽`;
 }
-
 window.updItem = (i, k, v) => { orderItems[i][k] = Number(v) || 0; renderItems(); };
 window.delItem = i => { orderItems.splice(i, 1); renderItems(); };
+
 function parseVoiceText(raw) {
   const txt = String(raw || '').trim();
   if (!txt) return;
+  $('pDoc').value = ''; $('pId').value = '';
+  if ($('pCol')) $('pCol').value = '';
   const low = txt.toLowerCase();
   const cap = s => String(s || '').trim().replace(/\s+/g, ' ').replace(/(^|\s)\S/g, l => l.toUpperCase());
 
@@ -164,11 +166,10 @@ function initSpeech() {
   $('micBtn').onclick = () => { if (active) rec.stop(); else { baseTxt = $('rawText').value.trim(); rec.start(); } };
   rec.onstart = () => { active = true; $('micBtn').classList.add('rec'); $('micStatus').textContent = 'Говорите...'; };
   rec.onend = () => { active = false; $('micBtn').classList.remove('rec'); $('micStatus').textContent = 'Готово! Проверьте расчёт'; parseVoiceText($('rawText').value); };
-  rec.result = e => {
+  rec.onresult = e => {
     let cur = '';
     for (let i = 0; i < e.results.length; i++) cur += e.results[i][0].transcript;
     $('rawText').value = (baseTxt ? baseTxt + ' ' : '') + cur.trim();
     parseVoiceText($('rawText').value);
   };
-  rec.onresult = rec.result;
 }
