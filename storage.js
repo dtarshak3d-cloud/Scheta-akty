@@ -81,7 +81,8 @@ async function saveAndSendOrder() {
   const col = $('pCol')?.value.trim() || '';
   const disc = Number($('pDisc')?.value) || 0;
   const note = $('pNote').value.trim();
-  const { total } = getOrderTotals();
+  const { subTotal, discSum, total } = getOrderTotals();
+  const activePin = typeof LAB_PIN !== 'undefined' ? String(LAB_PIN).trim() : '2012';
 
   const entry = { num, date: dateStr, doc, pat, col, disc, note, items: orderItems, total };
   const list = JSON.parse(localStorage.getItem('zakaz_hist') || '[]');
@@ -93,10 +94,23 @@ async function saveAndSendOrder() {
   const st = $('statusMsg');
   st.textContent = `Счёт № ${num} сохранён в архив. Отправка на почту...`;
   try {
-    const body = `Счёт-акт № ${num} от ${dateStr}\nЗаказчик: ${doc}\nПациент: ${pat}\nСкидка: ${disc}%\nИтого: ${total} руб.\nПозиции:\n` +
-      orderItems.map(i => `- ${i.name}: ${i.qty} шт. x ${i.price} = ${i.qty * i.price} руб.`).join('\n');
-    await fetch(GAS_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ subject: `Счёт № ${num} (${doc || 'WORKSHOP'})`, text: body }) });
-    st.textContent = `✓ Счёт № ${num} сохранён в архив и отправлен на почту!`;
+    const itemsTxt = orderItems.map(i => `${i.code} ${i.name} — ${i.qty} шт. x ${i.price} = ${i.qty * i.price} ₽`).join('; ');
+    const payload = {
+      pin: activePin,
+      action: 'sendEmail',
+      doctor: doc,
+      id: `СЧЁТ №${num} от ${dateStr} — ${pat || 'без имени'}`,
+      type: itemsTxt,
+      material: disc > 0 ? `Прайс: ${subTotal} ₽, Скидка ${disc}% (−${discSum} ₽)` : 'Без скидки',
+      color: col,
+      implant: `ИТОГО К ОПЛАТЕ: ${total} руб.`,
+      courier: 'Счёт на оплату',
+      note: note,
+      photo: 'нет',
+      rawText: $('rawText').value.trim()
+    };
+    await fetch(GAS_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(payload) });
+    st.textContent = `✓ Счёт № ${num} сохранён в архив и отправлен на Dt.Arshak@yandex.ru!`;
   } catch (e) {
     st.textContent = `✓ Счёт № ${num} сохранён локально (нет связи с облаком).`;
   }
@@ -143,6 +157,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initSpeech();
   initStorage();
 });
+
 window.addEventListener('load', () => {
   localStorage.removeItem('zakaz_doc');
   if ($('pDoc')) $('pDoc').value = '';
