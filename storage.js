@@ -72,8 +72,8 @@ window.delHist = idx => {
   localStorage.setItem('zakaz_hist', JSON.stringify(list));
   renderHistory();
 };
-async function saveAndSendOrder() {
-  if (!orderItems.length) { alert('Добавьте хотя бы одну позицию в счёт!'); return; }
+async function saveAndSendOrder(fromAlice) {
+  if (!orderItems.length) { if (!fromAlice) alert('Добавьте хотя бы одну позицию в счёт!'); return; }
   const num = Number(localStorage.getItem('zakaz_inv_num') || '1');
   const dateStr = new Date().toLocaleDateString('ru-RU');
   const doc = $('pDoc').value.trim();
@@ -81,7 +81,7 @@ async function saveAndSendOrder() {
   const col = $('pCol')?.value.trim() || '';
   const disc = Number($('pDisc')?.value) || 0;
   const note = $('pNote').value.trim();
-  const { total } = getOrderTotals();
+  const { subTotal, discSum, total } = getOrderTotals();
 
   const entry = { num, date: dateStr, doc, pat, col, disc, note, items: orderItems, total };
   const list = JSON.parse(localStorage.getItem('zakaz_hist') || '[]');
@@ -91,18 +91,23 @@ async function saveAndSendOrder() {
   if ($('invNumBadge')) $('invNumBadge').textContent = '№ ' + (num + 1);
 
   const st = $('statusMsg');
-  st.textContent = `Счёт № ${num} сохранён в архив. Отправка на почту...`;
+  st.textContent = `Счёт № ${num}: формирую JPEG и отправляю на почту...`;
   try {
-    const itemsTxt = orderItems.map(i => `${i.name} (${i.qty}x${i.price})`).join(', ');
-    const q = new URLSearchParams({
-      action: 'sendEmail', pin: '2012', doc: doc || 'WORKSHOP',
-      id: `Счёт №${num} — ${pat || 'без имени'}`, type: itemsTxt,
-      color: col, note: `Скидка: ${disc}% | Итого: ${total} руб. | ${note}`
+    const extra = [pat ? `Пациент: ${pat}` : '', col ? `Цвет: ${col}` : '', note].filter(Boolean).join(' | ');
+    const files = [];
+    if (typeof buildDocJpgBase64 === 'function') {
+      files.push({ name: `Счет_№${num}_${dateStr}.jpg`, b64: buildDocJpgBase64('СЧЁТ НА ОПЛАТУ', num, dateStr, doc || 'Частный заказчик', extra, orderItems, total, subTotal, disc, discSum) });
+      files.push({ name: `Акт_№${num}_${dateStr}.jpg`, b64: buildDocJpgBase64('АКТ-НАКЛАДНАЯ', num, dateStr, doc || 'Частный заказчик', extra, orderItems, total, subTotal, disc, discSum) });
+    }
+    const body = `${fromAlice ? '🎙 Выставлено через Яндекс Алису\n' : ''}Счёт-акт № ${num} от ${dateStr}\nЗаказчик: ${doc || '—'}\nПациент: ${pat || '—'}\nИтого: ${total} руб.\n` +
+      orderItems.map(i => `- ${i.name}: ${i.qty} шт. x ${i.price} = ${i.qty * i.price} руб.`).join('\n');
+    await fetch(GAS_URL, {
+      method: 'POST', mode: 'no-cors',
+      body: JSON.stringify({ pin: '2012', subject: `WORKSHOP: Счёт и Акт № ${num} (${doc || 'Заказчик'})`, text: body, files })
     });
-    await fetch(`${GAS_URL}?${q.toString()}`, { mode: 'no-cors' });
-    st.textContent = `✓ Счёт № ${num} сохранён в архив и отправлен на почту!`;
+    st.textContent = `✓ Счёт № ${num} и Акт (JPEG) отправлены на Dt.Arshak@yandex.ru!`;
   } catch (e) {
-    st.textContent = `✓ Счёт № ${num} сохранён локально (нет связи с облаком).`;
+    st.textContent = `✓ Счёт № ${num} сохранён локально (ошибка отправки фото).`;
   }
 }
 
@@ -115,10 +120,7 @@ async function loadAliceToBill(manual) {
     const res = await fetch(`${ALICE_URL}?action=last`);
     const data = await res.json();
     const latest = data && data.order;
-    if (!latest || !latest.raw) {
-      if (manual && $('micStatus')) $('micStatus').textContent = 'Заказов от Алисы пока нет';
-      return;
-    }
+    if (!latest || !latest.raw) { if (manual && $('micStatus')) $('micStatus').textContent = 'Заказов от Алисы пока нет'; return; }
     if (!manual && latest.kind !== 'bill') return;
     const stamp = `${latest.date}_${latest.raw}`;
     if (manual || stamp !== lastAliceBillStamp) {
@@ -127,6 +129,7 @@ async function loadAliceToBill(manual) {
       if ($('rawText')) $('rawText').value = latest.raw;
       if (typeof parseVoiceText === 'function') parseVoiceText(latest.raw);
       if ($('micStatus')) $('micStatus').textContent = `🎙 Счёт от Алисы (${latest.date})`;
+      if (!manual && orderItems.length) await saveAndSendOrder(true);
     }
   } catch (e) {
     if (manual && $('micStatus')) $('micStatus').textContent = 'Ошибка связи с Yandex Cloud';
@@ -134,8 +137,7 @@ async function loadAliceToBill(manual) {
 }
 
 function initStorage() {
-  localStorage.removeItem('zakaz_doc');
-  initPin(); initTabs();
+  localStorage.removeItem('zakaz_doc'); initPin(); initTabs();
   if ($('invNumBadge')) $('invNumBadge').textContent = '№ ' + (localStorage.getItem('zakaz_inv_num') || '1');
   if ($('addItemBtn')) $('addItemBtn').onclick = () => addItemByCode($('priceSel').value, 1);
   if ($('parseBtn')) {
@@ -143,8 +145,7 @@ function initStorage() {
     if (!$('aliceBillBtn')) {
       const b = document.createElement('button');
       b.type = 'button'; b.id = 'aliceBillBtn'; b.className = 'btn-out'; b.style.marginTop = '6px';
-      b.textContent = '📥 Загрузить из Яндекс Алисы';
-      b.onclick = () => loadAliceToBill(true);
+      b.textContent = '📥 Загрузить из Яндекс Алисы'; b.onclick = () => loadAliceToBill(true);
       $('parseBtn').insertAdjacentElement('afterend', b);
     }
   }
@@ -154,7 +155,7 @@ function initStorage() {
     $('pNote').value = ''; orderItems = []; renderItems();
   };
   if ($('printA4Btn')) $('printA4Btn').onclick = generateAndPrintA4;
-  if ($('saveSendBtn')) $('saveSendBtn').onclick = saveAndSendOrder;
+  if ($('saveSendBtn')) $('saveSendBtn').onclick = () => saveAndSendOrder(false);
   if ($('expJsonBtn')) $('expJsonBtn').onclick = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([localStorage.getItem('zakaz_hist') || '[]'], { type: 'application/json' }));

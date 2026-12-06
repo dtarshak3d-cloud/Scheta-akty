@@ -1,10 +1,8 @@
-function downloadInvoiceJpg(invNum, dateStr, customer, extra, items, total, subTotal, discPct, discSum) {
+function buildDocJpgBase64(docTitle, invNum, dateStr, customer, extra, items, total, subTotal, discPct, discSum) {
   const c = document.createElement('canvas');
-  c.width = 1240;
-  c.height = 1754;
+  c.width = 1240; c.height = 1754;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, c.width, c.height);
   ctx.fillStyle = '#000000';
 
   const wrap = (txt, x, y, maxW, lh) => {
@@ -31,8 +29,13 @@ function downloadInvoiceJpg(invNum, dateStr, customer, extra, items, total, subT
     `Мед. лицензия: № ЛО-34-01-002390 (бессрочно)`
   ].forEach(l => { ctx.fillText(l, 70, y); y += 28; });
 
-  const qrCanvas = document.querySelector('#a4QrBox canvas');
-  if (qrCanvas) {
+  let qrCanvas = document.querySelector('#a4QrBox canvas');
+  if (!qrCanvas && typeof QRCode !== 'undefined' && typeof buildSberQrString === 'function') {
+    const tmpDiv = document.createElement('div');
+    new QRCode(tmpDiv, { text: buildSberQrString(invNum, dateStr, total), width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
+    qrCanvas = tmpDiv.querySelector('canvas');
+  }
+  if (qrCanvas && docTitle.startsWith('СЧЁТ')) {
     ctx.strokeRect(930, 65, 240, 240);
     ctx.drawImage(qrCanvas, 940, 75, 220, 220);
   }
@@ -40,8 +43,8 @@ function downloadInvoiceJpg(invNum, dateStr, customer, extra, items, total, subT
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(70, 325); ctx.lineTo(1170, 325); ctx.stroke();
 
-  ctx.font = 'bold 32px Arial';
-  ctx.fillText(`СЧЁТ НА ОПЛАТУ № ${invNum} от ${dateStr} г.`, 70, 375);
+  ctx.font = 'bold 30px Arial';
+  ctx.fillText(`${docTitle} № ${invNum} от ${dateStr} г.`, 70, 375);
 
   ctx.font = '21px Arial';
   y = wrap(`Исполнитель: ${ORG.name} (Dt. Arshak Petrosyan WORKSHOP, тел. 8 (917) 648-50-01)`, 70, 415, 1100, 28);
@@ -49,20 +52,12 @@ function downloadInvoiceJpg(invNum, dateStr, customer, extra, items, total, subT
   if (extra) y = wrap(`Основание: ${extra}`, 70, y, 1100, 28);
   y += 15;
 
-  ctx.fillStyle = '#EEEEEE';
-  ctx.fillRect(70, y, 1100, 42);
-  ctx.fillStyle = '#000000';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(70, y, 1100, 42);
+  ctx.fillStyle = '#EEEEEE'; ctx.fillRect(70, y, 1100, 42);
+  ctx.fillStyle = '#000000'; ctx.lineWidth = 1.5; ctx.strokeRect(70, y, 1100, 42);
   ctx.font = 'bold 19px Arial';
-  ctx.fillText('№', 82, y + 28);
-  ctx.fillText('Код', 135, y + 28);
-  ctx.fillText('Наименование работ / изделий', 235, y + 28);
-  ctx.fillText('Кол', 845, y + 28);
-  ctx.fillText('Цена, ₽', 925, y + 28);
-  ctx.fillText('Сумма, ₽', 1050, y + 28);
+  ctx.fillText('№', 82, y + 28); ctx.fillText('Код', 135, y + 28); ctx.fillText('Наименование работ / изделий', 235, y + 28);
+  ctx.fillText('Кол', 845, y + 28); ctx.fillText('Цена, ₽', 925, y + 28); ctx.fillText('Сумма, ₽', 1050, y + 28);
   y += 42;
-
   ctx.font = '19px Arial';
   items.forEach((it, i) => {
     const s = (Number(it.qty) || 0) * (Number(it.price) || 0);
@@ -70,10 +65,8 @@ function downloadInvoiceJpg(invNum, dateStr, customer, extra, items, total, subT
     const endY = wrap(it.name, 235, y + 26, 590, 24);
     const h = Math.max(40, endY - startY + 6);
     ctx.strokeRect(70, startY, 1100, h);
-    ctx.fillText(String(i + 1), 82, startY + 26);
-    ctx.fillText(it.code, 135, startY + 26);
-    ctx.fillText(String(it.qty), 855, startY + 26);
-    ctx.fillText(Number(it.price).toLocaleString('ru-RU'), 925, startY + 26);
+    ctx.fillText(String(i + 1), 82, startY + 26); ctx.fillText(it.code, 135, startY + 26);
+    ctx.fillText(String(it.qty), 855, startY + 26); ctx.fillText(Number(it.price).toLocaleString('ru-RU'), 925, startY + 26);
     ctx.fillText(s.toLocaleString('ru-RU'), 1050, startY + 26);
     y += h;
   });
@@ -85,7 +78,7 @@ function downloadInvoiceJpg(invNum, dateStr, customer, extra, items, total, subT
     y += 32;
   }
   ctx.font = 'bold 26px Arial';
-  ctx.fillText(`Итого к оплате: ${total.toLocaleString('ru-RU')},00 руб.`, 710, y);
+  ctx.fillText(`Итого: ${total.toLocaleString('ru-RU')},00 руб.`, 740, y);
   y += 30;
   ctx.font = '19px Arial';
   ctx.fillText('НДС не облагается на основании пп. 2 п. 2 ст. 149 НК РФ', 630, y);
@@ -96,8 +89,12 @@ function downloadInvoiceJpg(invNum, dateStr, customer, extra, items, total, subT
   y += 55;
   ctx.fillText(`Заказчик: _______________________________________ / ____________________ /  М.П.`, 70, y);
 
+  return c.toDataURL('image/jpeg', 0.92);
+}
+
+function downloadInvoiceJpg(invNum, dateStr, customer, extra, items, total, subTotal, discPct, discSum) {
   const a = document.createElement('a');
   a.download = `Счет_${invNum}_${dateStr}.jpg`;
-  a.href = c.toDataURL('image/jpeg', 0.95);
+  a.href = buildDocJpgBase64('СЧЁТ НА ОПЛАТУ', invNum, dateStr, customer, extra, items, total, subTotal, discPct, discSum);
   a.click();
 }
