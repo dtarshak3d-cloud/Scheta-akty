@@ -90,11 +90,11 @@ function parseVoiceText(raw) {
   const cap = s => String(s || '').trim().replace(/\s+/g, ' ').replace(/(^|\s)\S/g, l => l.toUpperCase());
 
   const numRx = '(\\d{1,2}|двадцать\\s+(?:одна|два|две|три|четыре|пять|шесть|семь|восемь)|одна|один|одну|две|два|три|четыре|тыри|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать|тринадцать|четырнадцать|пятнадцать|шестнадцать|семнадцать|восемнадцать|девятнадцать|двадцать)';
-  const workRx = '(?:корон|промежут|винир|вклад|культев|ш[\\s-]*к[\\s-]*к|абатмент|протез|анатом|циркон|диоксид|[ei][\\s.-]*max|емакс|имакс|и\\s+макс|аймакс|дисиликат|металлокерам|(?:^|[^а-яёa-z])(?:мк|mk|эмк[аи]?|мка|мкшк[аи])(?=$|[^а-яёa-z])|(?:^|[^а-яё])лит(?:ая|ые|ых|ым|ую|ой|ое|ух[аи]?)(?=$|[^а-яё])|бюгел|телескоп|кап|шаблон|ложк|модел|антагонист|штампик|разборн|штифтов|комбинирован|all[\\s-]*on|дуг[аи]|трансфер|чек|перебазиров|починк|иммедиат|бабочк|времянк)';
-  const stopAll = '(?:пациент|фамили|ид|id|номер|№|цвет|оттен|скидк|имплант|на\\s+имплант|верхн|нижн|' + numRx + '|' + workRx + ')';
+  const workRx = '(?:корон|промежут|винир|вклад|культев|ш[\\s-]*к[\\s-]*к|абатмент|протез|анатом|циркон|диоксид|[ei][\\s.-]*max|емакс|имакс|и\\s+макс|аймакс|дисиликат|металлокерам|(?:^|[^а-яёa-z])(?:мк|mk|эмк[аи]?|мка|мкшк[аи])(?=$|[^а-яёa-z])|(?:^|[^а-яё])лит(?:ая|ые|ых|ым|ую|ой|ое|ух[аи]?)(?=$|[^а-яё])|бюгел|телескоп|кап|шаблон|ложк|модел|антагонист|штампик|разборн|штифтов|комбинирован|all[\\s-]*on|дуг[аи]|трансфер|transfer|чек|check|перебазиров|починк|иммедиат|бабочк|времянк)';
+  const stopAll = '(?:за\\s+пациент|пациент|фамили|ид|id|номер|№|цвет|оттен|скидк|имплант|на\\s+имплант|верхн|нижн|' + numRx + '|' + workRx + ')';
 
-  const docM = txt.match(new RegExp('(?:клиника|врач|доктор)\\s+([а-яёa-z-]+(?:\\s+(?!' + stopAll + ')[а-яёa-z-]+)?)(?=\\s+' + stopAll + '|[,.;\\d]|$)', 'i'));
-    if (docM && !/^пациент/i.test(docM[1])) { $('pDoc').value = cap(docM[1]); }
+  const docM = txt.match(new RegExp('(?:клиник[ауеи]?|врач[ауе]?|доктор[ауе]?)\\s+([а-яёa-z-]+(?:\\s+(?!' + stopAll + ')[а-яёa-z-]+)?)(?=\\s+' + stopAll + '|[,.;\\d]|$)', 'i'));
+  if (docM && !/^(?:за|пациент)/i.test(docM[1])) { $('pDoc').value = cap(docM[1]); }
 
   const famM = txt.match(new RegExp('(?:пациент[а-я]*|фамили[яи])\\s+([а-яёa-z-]+(?:\\s+(?!' + stopAll + ')[а-яёa-z-]+){0,2})', 'i'));
   const idM = txt.match(/(?:пациент[а-я]*|ид|id|номер|№)\s*(\d{2,6})/i) || txt.match(/\b(\d{3,6})\b/);
@@ -116,15 +116,15 @@ function parseVoiceText(raw) {
   if ($('pDisc')) $('pDisc').value = dM ? (dMap[dM[1].toLowerCase()] || parseInt(dM[1], 10) || 0) : 0;
 
   let sysImp = /мультиюнит|мульти[\s-]*юнит|\bмю\b|\bмуа\b/i.test(low);
-  for (const [pat] of IMP_SYS) {
-    if (new RegExp(pat, 'i').test(low)) { sysImp = true; break; }
-  }
+  for (const [pat] of IMP_SYS) { if (new RegExp(pat, 'i').test(low)) { sysImp = true; break; } }
 
   orderItems = [];
   let clean = low
+    .replace(/transfer[\s-]*check/gi, 'трансфер-чек')
     .replace(/(?:со\s+)?скидк[а-я]*\s*(?:\d{1,2}|пять|десять|пятнадцать|двадцать\s+пять|двадцать|тридцать|сорок|пятьдесят)\s*(?:%|процент[а-я]*)?/gi, ' ')
     .replace(/(?:цвет[а-я]*|оттен[а-я]*)\s*(?:[аaбbсcдd]\s*)?(?:[1-4]|один|два|три|четыре)(?:[\.,]5)?/gi, ' ')
-    .replace(/(?:на\s+)?(?:верхн[а-я]*|нижн[а-я]*)\s+челюст[ьи]/g, ' | ');
+    .replace(/(?:на\s+)?(?:верхн[а-я]*|нижн[а-я]*)\s+челюст[ьи]/g, ' | ')
+    .replace(/\b(модел[а-я]*|трансфер[\s-]*чек|индивидуальн[а-я]*\s+ложк[а-я]*)/g, ' | $1');
 
   const workStarted = new RegExp(workRx, 'i');
   const numTok = new RegExp('^' + numRx + '$', 'i');
@@ -152,26 +152,23 @@ function parseVoiceText(raw) {
     }
   });
   if (!orderItems.length) addItemByCode(matchPriceCode(low, sysImp), 1);
-  $('pNote').value = txt;
+  renderItems();
 }
 
 function initSpeech() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { $('micStatus').textContent = 'Используйте Chrome или Яндекс Браузер'; return; }
+  if (!SR) { if ($('micStatus')) $('micStatus').textContent = 'Используйте Chrome или Яндекс Браузер'; return; }
   const rec = new SR();
-  rec.lang = 'ru-RU';
-  rec.continuous = true;
-  rec.interimResults = true;
+  rec.lang = 'ru-RU'; rec.continuous = true; rec.interimResults = true;
   let active = false, baseTxt = '';
-
   $('micBtn').onclick = () => { if (active) rec.stop(); else { baseTxt = $('rawText').value.trim(); rec.start(); } };
-  rec.onstart = () => { active = true; $('micBtn').classList.add('rec'); $('micStatus').textContent = 'Говорите... (нажмите ещё раз, чтобы остановить)'; };
-  rec.onend = () => { active = false; $('micBtn').classList.remove('rec'); $('micStatus').textContent = 'Нажмите микрофон и продиктуйте заказ'; parseVoiceText($('rawText').value); };
-  rec.onerror = e => { $('micStatus').textContent = 'Ошибка микрофона: ' + e.error; };
-  rec.onresult = e => {
+  rec.onstart = () => { active = true; $('micBtn').classList.add('rec'); $('micStatus').textContent = 'Говорите...'; };
+  rec.onend = () => { active = false; $('micBtn').classList.remove('rec'); $('micStatus').textContent = 'Готово! Проверьте расчёт'; parseVoiceText($('rawText').value); };
+  rec.result = e => {
     let cur = '';
     for (let i = 0; i < e.results.length; i++) cur += e.results[i][0].transcript;
     $('rawText').value = (baseTxt ? baseTxt + ' ' : '') + cur.trim();
     parseVoiceText($('rawText').value);
   };
+  rec.onresult = rec.result;
 }
