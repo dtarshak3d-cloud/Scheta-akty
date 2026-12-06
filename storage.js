@@ -1,103 +1,136 @@
 const GAS_URL = 'https://google.com';
 
-function getHist() {
-  try { return JSON.parse(localStorage.getItem('zakaz_hist') || '[]'); } catch { return []; }
+function initPin() {
+  const lock = $('pinLock'), inp = $('pinInput'), btn = $('pinBtn'), err = $('pinErr');
+  if (!lock) return;
+  const activePin = typeof LAB_PIN !== 'undefined' ? String(LAB_PIN).trim() : '2012';
+  if (sessionStorage.getItem('lab_auth') === activePin) { lock.style.display = 'none'; return; }
+  const check = () => {
+    if (inp.value.trim() === activePin) {
+      sessionStorage.setItem('lab_auth', activePin);
+      lock.style.display = 'none';
+    } else {
+      err.textContent = 'Неверный PIN-код';
+      inp.value = '';
+    }
+  };
+  btn.onclick = check;
+  inp.onkeydown = e => { if (e.key === 'Enter') check(); };
 }
 
-function renderHist() {
-  const box = $('histList');
-  const list = getHist();
-  box.innerHTML = list.length ? '' : '<div style="font-size:12px;color:#555">Пока нет сохранённых счетов.</div>';
-  list.slice().reverse().forEach(h => {
-    const d = document.createElement('div');
-    d.className = 'hist-item';
-    d.innerHTML = `<div><b>Счёт №${h.num}</b> от ${h.date} — ${h.doc}<br><span style="color:#555">${h.items.length} поз. • Итого: <b>${h.total.toLocaleString('ru-RU')} ₽</b></span></div>` +
-      `<button type="button" class="btn-out" style="width:auto;margin:0;padding:5px 8px" onclick="loadFromHist('${h.num}')">Открыть</button>`;
-    box.appendChild(d);
+function initTabs() {
+  document.querySelectorAll('.tab').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      const target = $(btn.dataset.t);
+      if (target) target.classList.add('active');
+      if (btn.dataset.t === 'tabHist') renderHistory();
+    };
   });
 }
 
-window.loadFromHist = num => {
-  const h = getHist().find(x => String(x.num) === String(num));
+function renderHistory() {
+  const box = $('histList');
+  if (!box) return;
+  const list = JSON.parse(localStorage.getItem('zakaz_hist') || '[]');
+  if (!list.length) { box.innerHTML = '<p style="font-size:13px;color:#666">Архив счетов пока пуст.</p>'; return; }
+  box.innerHTML = list.map((h, idx) => `
+    <div style="border:1.5px solid #141414;padding:8px;margin-bottom:8px;background:#fff">
+      <div style="display:flex;justify-content:space-between;font-weight:700;font-size:13px">
+        <span>Счёт № ${h.num} от ${h.date} — ${h.doc || 'Заказчик'}</span>
+        <span>${Number(h.total).toLocaleString('ru-RU')} ₽</span>
+      </div>
+      <div style="font-size:12px;color:#444;margin:3px 0">Пациент: ${h.pat || '—'}${h.disc ? ` | Скидка: ${h.disc}%` : ''}</div>
+      <div style="font-size:11px;color:#666">${h.items.map(i => `${i.name} (${i.qty} шт.)`).join(', ')}</div>
+      <div style="margin-top:6px;display:flex;gap:10px">
+        <button type="button" class="link-btn" onclick="loadFromHist(${idx})">Открыть в бланке</button>
+        <button type="button" class="link-btn" style="color:#b42318" onclick="delHist(${idx})">Удалить</button>
+      </div>
+    </div>`).join('');
+}
+
+window.loadFromHist = idx => {
+  const list = JSON.parse(localStorage.getItem('zakaz_hist') || '[]');
+  const h = list[idx];
   if (!h) return;
   $('pDoc').value = h.doc || '';
-  $('pId').value = h.patient || '';
-  $('pCol').value = h.col || '';
-  $('pImp').value = h.imp || '';
+  $('pId').value = h.pat || '';
+  if ($('pCol')) $('pCol').value = h.col || '';
+  if ($('pDisc')) $('pDisc').value = h.disc || 0;
   $('pNote').value = h.note || '';
   orderItems = JSON.parse(JSON.stringify(h.items || []));
   renderItems();
-  document.querySelector('[data-t="tabOrder"]').click();
+  document.querySelector('.tab[data-t="tabOrder"]')?.click();
 };
 
-function saveAndSendOrder() {
-  if (!orderItems.length) { alert('Добавьте позиции в счёт перед сохранением!'); return; }
+window.delHist = idx => {
+  const list = JSON.parse(localStorage.getItem('zakaz_hist') || '[]');
+  list.splice(idx, 1);
+  localStorage.setItem('zakaz_hist', JSON.stringify(list));
+  renderHistory();
+};
+
+async function saveAndSendOrder() {
+  if (!orderItems.length) { alert('Добавьте хотя бы одну позицию в счёт!'); return; }
   const num = Number(localStorage.getItem('zakaz_inv_num') || '1');
-  const total = orderItems.reduce((a, b) => a + (Number(b.qty) || 0) * (Number(b.price) || 0), 0);
-  const rec = {
-    num, date: new Date().toLocaleDateString('ru-RU'),
-    doc: $('pDoc').value.trim() || 'Частный заказчик',
-    patient: $('pId').value.trim(), col: $('pCol').value.trim(),
-    imp: $('pImp').value.trim(), note: $('pNote').value.trim(),
-    items: orderItems, total
-  };
-  const list = getHist();
-  list.push(rec);
+  const dateStr = new Date().toLocaleDateString('ru-RU');
+  const doc = $('pDoc').value.trim();
+  const pat = $('pId').value.trim();
+  const col = $('pCol')?.value.trim() || '';
+  const disc = Number($('pDisc')?.value) || 0;
+  const note = $('pNote').value.trim();
+  const { total } = getOrderTotals();
+
+  const entry = { num, date: dateStr, doc, pat, col, disc, note, items: orderItems, total };
+  const list = JSON.parse(localStorage.getItem('zakaz_hist') || '[]');
+  list.unshift(entry);
   localStorage.setItem('zakaz_hist', JSON.stringify(list));
   localStorage.setItem('zakaz_inv_num', String(num + 1));
-  $('invNumBadge').textContent = '№ ' + (num + 1);
-  renderHist();
+  if ($('invNumBadge')) $('invNumBadge').textContent = '№ ' + (num + 1);
 
-  const summary = orderItems.map(i => `${i.code} ${i.name} x${i.qty} = ${i.qty * i.price}р`).join('; ');
-  const q = new URLSearchParams({
-    action: 'sendEmail', pin: sessionStorage.getItem('zakaz_pin') || '',
-    doc: rec.doc, id: rec.patient, type: summary, color: rec.col,
-    implant: rec.imp, note: `Счёт №${num} на ${total} руб. ${rec.note}`, raw: $('rawText').value
-  });
-  fetch(GAS_URL + '?' + q.toString(), { mode: 'no-cors' }).catch(() => {});
-  $('statusMsg').textContent = `✓ Счёт №${num} сохранён в архив и отправлен на почту!`;
+  const st = $('statusMsg');
+  st.textContent = `Счёт № ${num} сохранён в архив. Отправка на почту...`;
+  try {
+    const body = `Счёт-акт № ${num} от ${dateStr}\nЗаказчик: ${doc}\nПациент: ${pat}\nСкидка: ${disc}%\nИтого: ${total} руб.\nПозиции:\n` +
+      orderItems.map(i => `- ${i.name}: ${i.qty} шт. x ${i.price} = ${i.qty * i.price} руб.`).join('\n');
+    await fetch(GAS_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ subject: `Счёт № ${num} (${doc || 'WORKSHOP'})`, text: body }) });
+    st.textContent = `✓ Счёт № ${num} сохранён в архив и отправлен на почту!`;
+  } catch (e) {
+    st.textContent = `✓ Счёт № ${num} сохранён локально (нет связи с облаком).`;
+  }
+}
+
+function initStorage() {
+  initPin();
+  initTabs();
+  if ($('invNumBadge')) $('invNumBadge').textContent = '№ ' + (localStorage.getItem('zakaz_inv_num') || '1');
+  if ($('pDoc') && localStorage.getItem('zakaz_doc')) $('pDoc').value = localStorage.getItem('zakaz_doc');
+  if ($('addItemBtn')) $('addItemBtn').onclick = () => addItemByCode($('priceSel').value, 1);
+  if ($('parseBtn')) $('parseBtn').onclick = () => parseVoiceText($('rawText').value);
+  if ($('clearBtn')) $('clearBtn').onclick = () => { $('rawText').value = ''; orderItems = []; renderItems(); };
+  if ($('printA4Btn')) $('printA4Btn').onclick = generateAndPrintA4;
+  if ($('saveSendBtn')) $('saveSendBtn').onclick = saveAndSendOrder;
+
+  if ($('expJsonBtn')) $('expJsonBtn').onclick = () => {
+    const blob = new Blob([localStorage.getItem('zakaz_hist') || '[]'], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `WORKSHOP_Scheta_${new Date().toLocaleDateString('ru-RU')}.json`;
+    a.click();
+  };
+  if ($('impJsonInp')) $('impJsonInp').onchange = e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { localStorage.setItem('zakaz_hist', r.result); renderHistory(); };
+    r.readAsText(f);
+  };
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   initPriceSelect();
   initSpeech();
-  renderItems();
-  renderHist();
-  $('invNumBadge').textContent = '№ ' + (localStorage.getItem('zakaz_inv_num') || '1');
-  if (localStorage.getItem('zakaz_doc')) $('pDoc').value = localStorage.getItem('zakaz_doc');
-
-  document.querySelectorAll('.tab').forEach(btn => btn.onclick = () => {
-    document.querySelectorAll('.tab, .pane').forEach(el => el.classList.remove('active'));
-    btn.classList.add('active');
-    $(btn.dataset.t).classList.add('active');
-  });
-
-  $('addItemBtn').onclick = () => addItemByCode($('priceSel').value, 1);
-  $('parseBtn').onclick = () => { orderItems = []; parseVoiceText($('rawText').value); };
-  $('clearBtn').onclick = () => { $('rawText').value = ''; orderItems = []; renderItems(); $('statusMsg').textContent = ''; };
-  $('printA4Btn').onclick = generateAndPrintA4;
-  $('saveSendBtn').onclick = saveAndSendOrder;
-
-  $('expJsonBtn').onclick = () => {
-    const blob = new Blob([localStorage.getItem('zakaz_hist') || '[]'], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `workshop_baza_${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-  };
-
-  $('impJsonInp').onchange = e => {
-    const f = e.target.files[0];
-    if (!f) return;
-    const r = new FileReader();
-    r.onload = () => { localStorage.setItem('zakaz_hist', r.result); renderHist(); alert('База успешно загружена!'); };
-    r.readAsText(f);
-  };
-
-  if (sessionStorage.getItem('zakaz_pin')) $('pinLock').style.display = 'none';
-  $('pinBtn').onclick = () => {
-    const v = $('pinInput').value.trim();
-    if (v.length >= 4) { sessionStorage.setItem('zakaz_pin', v); $('pinLock').style.display = 'none'; }
-    else $('pinErr').textContent = 'Введите PIN-код (минимум 4 цифры)';
-  };
+  initStorage();
 });

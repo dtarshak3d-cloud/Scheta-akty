@@ -90,10 +90,11 @@ function downloadInvoiceJpg(invNum, dateStr, customer, extra, items, total, subT
   ctx.font = '19px Arial';
   ctx.fillText('НДС не облагается на основании пп. 2 п. 2 ст. 149 НК РФ', 630, y);
 
-  y += 55;
+  y += 65;
   ctx.font = '20px Arial';
-  ctx.fillText('Исполнитель: ООО «Стоматология «Прима» __________', 70, y);
-  ctx.fillText('Заказчик: ______________ / ______________ /', 650, y);
+  ctx.fillText(`Исполнитель (${ORG.name}): ______________________ / ____________________ /  М.П.`, 70, y);
+  y += 55;
+  ctx.fillText(`Заказчик: _______________________________________ / ____________________ /  М.П.`, 70, y);
 
   const a = document.createElement('a');
   a.download = `Счет_${invNum}_${dateStr}.jpg`;

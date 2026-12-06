@@ -22,17 +22,18 @@ function initPriceSelect() {
   wrap.innerHTML = '<select id="priceSel" hidden></select><button type="button" id="addItemBtn" hidden></button>';
 
   const groups = [
-    ['1', '1. Несъёмные конструкции'],
-    ['2', '2. Съёмные конструкции'],
-    ['3', '3. Бюгельные конструкции'],
-    ['4', '4. Конструкции на имплантатах']
+    ['1', '1. Несъёмные конструкции', 'Коронки, виниры, вкладки, промежутки...'],
+    ['2', '2. Съёмные конструкции', 'Съёмные протезы, микропротезы, ложки, починки...'],
+    ['3', '3. Бюгельные конструкции', 'Бюгель кламмерный, замковый SG-1.7; МК-1, телескопы...'],
+    ['4', '4. Конструкции на имплантатах', 'Коронки на имплантатах, балки, трансфер-чеки, All-on-X, абатменты'],
+    ['5', '5. Модели (гипсовые и 3D-печатные)', 'Гипсовые, печатные, разборные со штампиками, с аналогами...']
   ];
 
-  groups.forEach(([prefix, title]) => {
+  groups.forEach(([prefix, title, hint]) => {
     const row = document.createElement('div');
     row.style.marginBottom = '8px';
     row.innerHTML = `<label style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;margin-bottom:3px">${title}</label>` +
-      `<div style="display:flex;gap:6px"><select style="flex:1"></select>` +
+      `<div style="display:flex;gap:6px"><select style="flex:1"><option value="">${hint}</option></select>` +
       `<button type="button" class="btn-dark" style="width:auto;padding:8px 14px">+</button></div>`;
     const s = row.querySelector('select');
     PRICE.filter(p => p[0].startsWith(prefix + '.')).forEach(([code, name, price]) => {
@@ -41,7 +42,7 @@ function initPriceSelect() {
       opt.textContent = `${code} — ${name} (${price} ₽)`;
       s.appendChild(opt);
     });
-    row.querySelector('button').onclick = () => addItemByCode(s.value, 1);
+    row.querySelector('button').onclick = () => { if (s.value) addItemByCode(s.value, 1); };
     wrap.appendChild(row);
   });
 }
@@ -82,19 +83,20 @@ function renderItems() {
 
 window.updItem = (i, k, v) => { orderItems[i][k] = Number(v) || 0; renderItems(); };
 window.delItem = i => { orderItems.splice(i, 1); renderItems(); };
-
 function parseVoiceText(raw) {
   const txt = String(raw || '').trim();
   if (!txt) return;
   const low = txt.toLowerCase();
   const cap = s => String(s || '').trim().replace(/\s+/g, ' ').replace(/(^|\s)\S/g, l => l.toUpperCase());
 
-  const stopDoc = '(?:пациент|фамили|ид|id|номер|№|цвет|скидк|одна|один|одну|две|два|три|четыре|пять|шесть|семь|восемь|корон|винир|протез|полн|частич|с[ъь]?[её]мн|бюгел|вклад|\\bш[\\s-]*к[\\s-]*к\\b|кап|шаблон|циркон|диоксид|анатом|емакс|имакс|и\\s+макс|дисиликат|металлокерам|\\bмк\\b|времянк|абатмент|дуг)';
-  const docM = txt.match(new RegExp('(?:клиника|врач|доктор)\\s+([а-яёa-z-]+(?:\\s+[а-яёa-z-]+)?)(?=\\s+' + stopDoc + '|[,.;\\d]|$)', 'i'));
+  const numRx = '(\\d{1,2}|двадцать\\s+(?:одна|два|две|три|четыре|пять|шесть|семь|восемь)|одна|один|одну|две|два|три|четыре|тыри|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать|тринадцать|четырнадцать|пятнадцать|шестнадцать|семнадцать|восемнадцать|девятнадцать|двадцать)';
+  const workRx = '(?:корон|промежут|винир|вклад|культев|ш[\\s-]*к[\\s-]*к|абатмент|протез|анатом|циркон|диоксид|[ei][\\s.-]*max|емакс|имакс|и\\s+макс|аймакс|дисиликат|металлокерам|(?:^|[^а-яёa-z])(?:мк|mk|эмк[аи]?|мка|мкшк[аи])(?=$|[^а-яёa-z])|(?:^|[^а-яё])лит(?:ая|ые|ых|ым|ую|ой|ое|ух[аи]?)(?=$|[^а-яё])|бюгел|телескоп|кап|шаблон|ложк|модел|антагонист|штампик|разборн|штифтов|комбинирован|all[\\s-]*on|дуг[аи]|трансфер|чек|перебазиров|починк|иммедиат|бабочк|времянк)';
+  const stopAll = '(?:пациент|фамили|ид|id|номер|№|цвет|оттен|скидк|имплант|на\\s+имплант|верхн|нижн|' + numRx + '|' + workRx + ')';
+
+  const docM = txt.match(new RegExp('(?:клиника|врач|доктор)\\s+([а-яёa-z-]+(?:\\s+(?!' + stopAll + ')[а-яёa-z-]+)?)(?=\\s+' + stopAll + '|[,.;\\d]|$)', 'i'));
   if (docM && !/^пациент/i.test(docM[1])) { $('pDoc').value = cap(docM[1]); localStorage.setItem('zakaz_doc', $('pDoc').value); }
 
-  const stopW = '(?:цвет|оттен|скидк|одна|один|одну|две|два|три|четыре|пять|шесть|семь|восемь|девять|десять|корон|винир|протез|полн|частич|с[ъь]?[её]мн|бюгел|вклад|\\bш[\\s-]*к[\\s-]*к\\b|кап|шаблон|циркон|диоксид|анатом|металлокерам|\\bмк\\b|времянк|емакс|имакс|и\\s+макс|дисиликат|абатмент|дуг|имплант|на\\s+имплант|верхн|нижн)';
-  const famM = txt.match(new RegExp('(?:пациент[а-я]*|фамили[яи])\\s+([а-яёa-z-]+(?:\\s+(?!' + stopW + ')[а-яёa-z-]+){0,2})', 'i'));
+  const famM = txt.match(new RegExp('(?:пациент[а-я]*|фамили[яи])\\s+([а-яёa-z-]+(?:\\s+(?!' + stopAll + ')[а-яёa-z-]+){0,2})', 'i'));
   const idM = txt.match(/(?:пациент[а-я]*|ид|id|номер|№)\s*(\d{2,6})/i) || txt.match(/\b(\d{3,6})\b/);
   const pParts = [];
   if (famM) pParts.push(cap(famM[1]));
@@ -102,39 +104,54 @@ function parseVoiceText(raw) {
   if (pParts.length) $('pId').value = pParts.join(' ');
 
   const numC = {'один':'1','два':'2','три':'3','четыре':'4'};
-  const caM = low.match(/(?:цвета|оттенка)\s*([1-4]|один|два|три|четыре)(?:[\.,]5)?/i);
-  const cM = txt.match(/(?:цвет[а-я]*|оттенок[а-я]*)?\s*\b([аaбbсcдd]\s*[1-4](?:[\.,]5)?|bl\s*[1-4]|ом\s*[1-3])\b/i);
+  const cM = txt.match(/(?:цвет[а-я]*|оттен[а-я]*)?\s*(?:^|[^а-яёa-z])([аaбbсcдd]\s*[1-4](?:[\.,]5)?|bl\s*[1-4]|ом\s*[1-3])(?=$|[^а-яёa-z0-9])/i);
+  const caM = low.match(/(?:цвет[а-я]*|оттен[а-я]*)\s*([1-4]|один|два|три|четыре)(?:[\.,]5)?(?=$|[^а-яёa-z0-9])/i);
   if ($('pCol')) {
-    if (caM) $('pCol').value = 'A' + (numC[caM[1].toLowerCase()] || caM[1]);
-    else if (cM) $('pCol').value = cM[1].toUpperCase().replace(/\s+/g, '').replace('А','A').replace('Б','B').replace('С','C').replace('Д','D');
+    if (cM) $('pCol').value = cM[1].toUpperCase().replace(/\s+/g, '').replace('А','A').replace('Б','B').replace('С','C').replace('Д','D');
+    else if (caM) $('pCol').value = 'A' + (numC[caM[1].toLowerCase()] || caM[1]);
   }
 
   const dMap = {'пять':5,'десять':10,'пятнадцать':15,'двадцать':20,'двадцать пять':25,'тридцать':30,'сорок':40,'пятьдесят':50};
   const dM = low.match(/(?:скидк[а-я]*|со\s+скидк[а-я]*)\s*(\d{1,2}|пять|десять|пятнадцать|двадцать\s+пять|двадцать|тридцать|сорок|пятьдесят)\s*(?:%|процент[а-я]*)?/i);
   if ($('pDisc')) $('pDisc').value = dM ? (dMap[dM[1].toLowerCase()] || parseInt(dM[1], 10) || 0) : 0;
 
-  let hasImp = /мультиюнит|мульти[\s-]*юнит|\bмю\b|\bмуа\b|на\s+имплант/i.test(low);
+  let sysImp = /мультиюнит|мульти[\s-]*юнит|\bмю\b|\bмуа\b/i.test(low);
   for (const [pat] of IMP_SYS) {
-    if (new RegExp(pat, 'i').test(low)) { hasImp = true; break; }
+    if (new RegExp(pat, 'i').test(low)) { sysImp = true; break; }
   }
 
-  const numRx = '(\\d{1,2}|двадцать\\s+(?:одна|два|две|три|четыре|пять|шесть|семь|восемь)|одна|один|одну|две|два|три|четыре|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать|тринадцать|четырнадцать|пятнадцать|шестнадцать|семнадцать|восемнадцать|девятнадцать|двадцать)';
   orderItems = [];
-
-  const clean = low
+  let clean = low
     .replace(/(?:со\s+)?скидк[а-я]*\s*(?:\d{1,2}|пять|десять|пятнадцать|двадцать\s+пять|двадцать|тридцать|сорок|пятьдесят)\s*(?:%|процент[а-я]*)?/gi, ' ')
+    .replace(/(?:цвет[а-я]*|оттен[а-я]*)\s*(?:[аaбbсcдd]\s*)?(?:[1-4]|один|два|три|четыре)(?:[\.,]5)?/gi, ' ')
     .replace(/(?:на\s+)?(?:верхн[а-я]*|нижн[а-я]*)\s+челюст[ьи]/g, ' | ');
-  const parts = clean.split(/(?:,|\||\bи\b|\bплюс\b)/);
 
-  parts.forEach(part => {
-    const hasWork = /(?:корон|винир|вклад|культев|\bш[\s-]*к[\s-]*к\b|абатмент|протез|полн[а-яё\s-]*анатом|анатом|циркон|диоксид|[ei][\s.-]*max|емакс|имакс|и\s+макс|аймакс|дисиликат|металлокерам|\bмк\b|эмк[аи]|бюгел|телескоп|кап|шаблон|ложк|модел|all[\s-]*on|дуг[аи]|трансфер|чек|перебазиров|починк|иммедиат|бабочк|времянк)/i.test(part);
-    if (hasWork) {
-      const qM = part.match(new RegExp('(?:^|\\s)' + numRx + '(?=\\s|$)', 'i'));
-      const qty = qM ? toNum(qM[1]) : 1;
-      addItemByCode(matchPriceCode(part, hasImp), qty);
+  const workStarted = new RegExp(workRx, 'i');
+  const numTok = new RegExp('^' + numRx + '$', 'i');
+  const tokens = clean.split(/[\s,]+/);
+  let segs = [], cur = [];
+
+  tokens.forEach(tok => {
+    if (!tok) return;
+    if (tok === '|' || tok === 'и' || tok === 'плюс') {
+      if (cur.length) { segs.push(cur.join(' ')); cur = []; }
+    } else if (numTok.test(tok) && cur.length && workStarted.test(cur.join(' '))) {
+      segs.push(cur.join(' '));
+      cur = [tok];
+    } else {
+      cur.push(tok);
     }
   });
-  if (!orderItems.length) addItemByCode(matchPriceCode(low, hasImp), 1);
+  if (cur.length) segs.push(cur.join(' '));
+
+  segs.forEach(part => {
+    if (workStarted.test(part)) {
+      const qM = part.match(new RegExp('(?:^|\\s)' + numRx + '(?=\\s|$)', 'i'));
+      const qty = qM ? toNum(qM[1]) : 1;
+      addItemByCode(matchPriceCode(part, sysImp), qty);
+    }
+  });
+  if (!orderItems.length) addItemByCode(matchPriceCode(low, sysImp), 1);
   $('pNote').value = txt;
 }
 
