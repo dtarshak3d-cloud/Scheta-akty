@@ -94,7 +94,7 @@ function parseVoiceText(raw) {
   const stopAll = '(?:пациент|фамили|ид|id|номер|№|цвет|оттен|скидк|имплант|на\\s+имплант|верхн|нижн|' + numRx + '|' + workRx + ')';
 
   const docM = txt.match(new RegExp('(?:клиника|врач|доктор)\\s+([а-яёa-z-]+(?:\\s+(?!' + stopAll + ')[а-яёa-z-]+)?)(?=\\s+' + stopAll + '|[,.;\\d]|$)', 'i'));
-  if (docM && !/^пациент/i.test(docM[1])) { $('pDoc').value = cap(docM[1]); localStorage.setItem('zakaz_doc', $('pDoc').value); }
+    if (docM && !/^пациент/i.test(docM[1])) { $('pDoc').value = cap(docM[1]); }
 
   const famM = txt.match(new RegExp('(?:пациент[а-я]*|фамили[яи])\\s+([а-яёa-z-]+(?:\\s+(?!' + stopAll + ')[а-яёa-z-]+){0,2})', 'i'));
   const idM = txt.match(/(?:пациент[а-я]*|ид|id|номер|№)\s*(\d{2,6})/i) || txt.match(/\b(\d{3,6})\b/);
