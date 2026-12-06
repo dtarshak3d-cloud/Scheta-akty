@@ -103,13 +103,22 @@ async function saveAndSendOrder() {
 }
 
 function initStorage() {
+  localStorage.removeItem('zakaz_doc');
   initPin();
   initTabs();
   if ($('invNumBadge')) $('invNumBadge').textContent = '№ ' + (localStorage.getItem('zakaz_inv_num') || '1');
-  if ($('pDoc') && localStorage.getItem('zakaz_doc')) $('pDoc').value = localStorage.getItem('zakaz_doc');
   if ($('addItemBtn')) $('addItemBtn').onclick = () => addItemByCode($('priceSel').value, 1);
   if ($('parseBtn')) $('parseBtn').onclick = () => parseVoiceText($('rawText').value);
-  if ($('clearBtn')) $('clearBtn').onclick = () => { $('rawText').value = ''; orderItems = []; renderItems(); };
+  if ($('clearBtn')) $('clearBtn').onclick = () => {
+    $('rawText').value = '';
+    $('pDoc').value = '';
+    $('pId').value = '';
+    if ($('pCol')) $('pCol').value = '';
+    if ($('pDisc')) $('pDisc').value = 0;
+    $('pNote').value = '';
+    orderItems = [];
+    renderItems();
+  };
   if ($('printA4Btn')) $('printA4Btn').onclick = generateAndPrintA4;
   if ($('saveSendBtn')) $('saveSendBtn').onclick = saveAndSendOrder;
 
@@ -133,4 +142,8 @@ document.addEventListener('DOMContentLoaded', () => {
   initPriceSelect();
   initSpeech();
   initStorage();
+});
+window.addEventListener('load', () => {
+  localStorage.removeItem('zakaz_doc');
+  if ($('pDoc')) $('pDoc').value = '';
 });
