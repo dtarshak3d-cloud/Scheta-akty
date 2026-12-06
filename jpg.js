@@ -1,3 +1,31 @@
+function drawDirectGostQr(ctx, text, boxX, boxY, boxSize) {
+  if (typeof QRCode === 'undefined') return;
+  const tmp = document.createElement('div');
+  const qr = new QRCode(tmp, { text, width: boxSize, height: boxSize, correctLevel: QRCode.CorrectLevel.L });
+  const mod = qr._oQRCode;
+  if (!mod) return;
+  if (mod.dataList && mod.dataList[0] && mod.dataList[0].parsedData[0] === 239) {
+    mod.dataList[0].parsedData.splice(0, 3);
+    mod.dataCache = null;
+    mod.make();
+  }
+  const count = mod.getModuleCount();
+  const cell = boxSize / count;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(boxX - 10, boxY - 10, boxSize + 20, boxSize + 20);
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(boxX - 10, boxY - 10, boxSize + 20, boxSize + 20);
+  ctx.fillStyle = '#000000';
+  for (let r = 0; r < count; r++) {
+    for (let col = 0; col < count; col++) {
+      if (mod.isDark(r, col)) {
+        ctx.fillRect(Math.floor(boxX + col * cell), Math.floor(boxY + r * cell), Math.ceil(cell), Math.ceil(cell));
+      }
+    }
+  }
+}
+
 function buildDocJpgBase64(docTitle, invNum, dateStr, customer, extra, items, total, subTotal, discPct, discSum) {
   const c = document.createElement('canvas');
   c.width = 1240; c.height = 1754;
@@ -29,22 +57,8 @@ function buildDocJpgBase64(docTitle, invNum, dateStr, customer, extra, items, to
     `Мед. лицензия: № ЛО-34-01-002390 (бессрочно)`
   ].forEach(l => { ctx.fillText(l, 70, y); y += 28; });
 
-  let qrCanvas = document.querySelector('#a4QrBox canvas');
-  if (!qrCanvas && typeof QRCode !== 'undefined' && typeof buildGostQrText === 'function') {
-    const tmpDiv = document.createElement('div');
-    const qr = new QRCode(tmpDiv, { text: buildGostQrText(invNum, dateStr, total), width: 220, height: 220, correctLevel: QRCode.CorrectLevel.L });
-    if (qr._oQRCode && qr._oQRCode.dataList[0].parsedData[0] === 239) {
-      qr._oQRCode.dataList[0].parsedData.splice(0, 3);
-      qr._oQRCode.dataCache = null;
-      qr._oQRCode.make();
-      qr._oDrawing.draw(qr._oQRCode);
-      qr.makeImage();
-    }
-    qrCanvas = tmpDiv.querySelector('canvas');
-  }
-  if (qrCanvas && docTitle.startsWith('СЧЁТ')) {
-    ctx.strokeRect(930, 65, 240, 240);
-    ctx.drawImage(qrCanvas, 940, 75, 220, 220);
+  if (docTitle.startsWith('СЧЁТ') && typeof buildGostQrText === 'function') {
+    drawDirectGostQr(ctx, buildGostQrText(invNum, dateStr, total), 940, 75, 220);
   }
 
   ctx.lineWidth = 3;
