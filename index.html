@@ -3,17 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dt. Arshak Petrosyan WORKSHOP — Наряд и Счёт QR</title>
+  <title>Dt. Arshak Petrosyan WORKSHOP — Голосовой расчёт счетов и актов</title>
   <link rel="icon" type="image/png" href="preview.png">
-  <link rel="stylesheet" href="style.css?v=7">
-  <script src="qrcode.min.js"></script>
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <div class="pin-lock" id="pinLock">
     <div class="pin-box">
       <div class="brand-name">Dt. Arshak Petrosyan</div>
       <div class="brand-logo" style="font-size:30px;margin-bottom:10px">WORKSHOP</div>
-      <div class="lbl">Код доступа к лаборатории</div>
+      <div class="lbl">Введите код доступа к лаборатории</div>
       <input type="password" id="pinInput" inputmode="numeric" maxlength="6" placeholder="PIN">
       <button type="button" class="btn-green" id="pinBtn">Войти ➔</button>
       <div id="pinErr" class="err"></div>
@@ -21,69 +20,67 @@
   </div>
 
   <div class="app no-print">
-    <nav class="tabs">
-      <button type="button" class="tab active" data-t="tabOrder">Наряд и Счёт</button>
-      <button type="button" id="topActTab" style="padding:8px 10px;border:1.5px solid #141414;background:#fff;font-weight:700;cursor:pointer">Акт-накладная</button>
-      <button type="button" class="tab" data-t="tabPrice">Прайс</button>
-      <button type="button" class="tab" data-t="tabHist">История</button>
-      <button type="button" class="tab" data-t="tabBuh">Бухгалтерия</button>
-      <button type="button" class="tab" data-t="tabClin">Клиника 043/у</button>
-    </nav>
-
     <div class="brand">
       <div><div class="brand-name">Dt. Arshak Petrosyan</div><div class="brand-logo">WORKSHOP</div></div>
       <div class="brand-phones">+7 919 544-48-88<br>+7 917 648-50-01</div>
     </div>
 
-    <section id="tabOrder" class="pane active">
+    <div class="tabs">
+      <button type="button" class="tab-btn active" data-tab="calc">🎙 Счёт и Акт</button>
+      <button type="button" class="tab-btn" data-tab="price">📋 Прайс-лист</button>
+      <button type="button" class="tab-btn" data-tab="arch">🗂 Архив заказов</button>
+    </div>
+
+    <div class="tab-pane active" id="tab-calc">
       <div class="card">
-        <div class="card-head"><span>1. Голосовая диктовка</span><button type="button" class="link-btn" id="clearBtn">Очистить</button></div>
-        <textarea id="rawText" placeholder="Диктуйте: клиника, врач, пациент, количество и вид работ..."></textarea>
-        <button type="button" class="btn-out" id="parseBtn">Разобрать и рассчитать счёт</button>
+        <div class="card-head"><span>1. Голосовой ввод заказа</span><button type="button" class="link-btn" id="clearAllBtn">Очистить всё</button></div>
+        <textarea id="rawText" placeholder="Диктуйте: врач, пациент, работы и количество (например: 2 коронки диоксид циркония на имплантате с винтовой фиксацией, 1 индивидуальный титановый абатмент, 1 мастер-модель разборная)..."></textarea>
+        <button type="button" class="btn-out" id="parseBtn">Разобрать по прайсу ➔</button>
       </div>
 
       <div class="card blue">
-        <div class="card-head"><span>2. Параметры и позиции счёта</span><span id="invNumBadge">№ 1</span></div>
+        <div class="card-head"><span>2. Расчёт и документы</span><button type="button" class="link-btn" id="addManualBtn">+ Добавить позицию</button></div>
         <div class="grid">
-          <div class="field"><label>Клиника / Врач</label><input id="pDoc" placeholder="Заказчик"></div>
-          <div class="field"><label>Пациент / ID</label><input id="pId" placeholder="ФИО или ID"></div>
+          <div class="field"><label>Врач / Клиника</label><input id="fDoc" placeholder="ФИО врача или клиника"></div>
+          <div class="field"><label>Пациент / ID</label><input id="fPat" placeholder="Фамилия, имя или ID"></div>
         </div>
-        <div class="grid">
-          <div class="field"><label>Цвет</label><input id="pCol" placeholder="A2, BL1"></div>
-          <div class="field"><label>Примечание / Доставка</label><input id="pNote" placeholder="Особенности, курьер"></div>
+        <div id="itemsList"></div>
+        <div class="grid" style="margin-top:6px">
+          <div class="field"><label>Скидка (%)</label><input id="fDisc" type="number" min="0" max="100" value="0"></div>
+          <div class="field"><label>Итого к оплате</label><div class="tot-box" id="totalBox">0 ₽</div></div>
         </div>
-
-        <div class="add-row">
-          <select id="priceSel"></select>
-          <button type="button" class="btn-dark" id="addItemBtn">+ Добавить</button>
-        </div>
-        <table class="items-tbl">
-          <thead><tr><th>Код</th><th>Работа</th><th>Кол</th><th>Цена</th><th>Сумма</th><th></th></tr></thead>
-          <tbody id="itemsBody"></tbody>
-        </table>
-        <div class="total-bar">Итого к оплате (без НДС): <b id="totalSum">0 ₽</b></div>
-
-        <div class="grid" style="margin-top:8px">
-          <button type="button" class="btn-dark" id="printA4Btn">🖨 Счёт с QR</button>
-          <button type="button" class="btn-green" id="saveSendBtn">✓ Сохранить / Email</button>
+        <button type="button" class="btn-green" id="sendBtn" style="margin-top:8px">Сохранить в архив и отправить на почту ➔</button>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px">
+          <button type="button" class="btn-dark" id="printInvBtn">🖨 Счёт А4</button>
+          <button type="button" class="btn-dark" id="printActBtn">📄 Акт А4</button>
+          <button type="button" class="btn-out" id="saveJpgBtn" style="margin:0;font-weight:900">🖼 JPG для мессенджера</button>
         </div>
         <div id="statusMsg" class="status"></div>
       </div>
-    </section>
+    </div>
 
-    <section id="tabPrice" class="pane"></section>
-
-    <section id="tabHist" class="pane">
+    <div class="tab-pane" id="tab-price">
       <div class="card">
-        <div class="card-head"><span>Архив счетов</span><div><button class="link-btn" id="expJsonBtn">Скачать JSON</button> | <label class="link-btn" style="display:inline;cursor:pointer">Загрузить<input type="file" id="impJsonInp" accept=".json" hidden></label></div></div>
-        <div id="histList"></div>
+        <div class="card-head"><span>Прайс-лист лаборатории (редактируемый)</span><button type="button" class="link-btn" id="resetPriceBtn">Сбросить цены</button></div>
+        <div id="priceEditor"></div>
       </div>
-    </section>
-    <section id="tabBuh" class="pane"><div class="card"><b>Модуль «Бухгалтерия»</b><p>Сводные акты, УПД за месяц, учёт оплат и экспорт реестра в Excel.</p></div></section>
-    <section id="tabClin" class="pane"><div class="card"><b>Модуль «Клиника 043/у» и Яндекс Алиса</b><p>Голосовое заполнение медкарты 043/у, зубная формула, ИДС и умная колонка.</p></div></section>
+    </div>
+
+    <div class="tab-pane" id="tab-arch">
+      <div class="card">
+        <div style="margin-bottom:10px;padding-bottom:8px;border-bottom:1.5px solid #141414">
+          <div class="card-head"><span>📥 Входящие наряды от врачей</span><button type="button" class="link-btn" id="syncOrdersBtn">🔄 Обновить</button></div>
+          <div id="incomingList"><div style="font-size:12px;color:#555">Нажмите «Обновить», чтобы загрузить заказы</div></div>
+        </div>
+        <div class="card-head"><span>Архив выставленных счетов</span></div>
+        <input id="archSearch" placeholder="Поиск по врачу, пациенту или номеру..." style="margin-bottom:8px">
+        <div id="archiveList"></div>
+      </div>
+    </div>
   </div>
 
   <div id="printArea" class="print-only"></div>
+  <canvas id="jpgCanvas" style="display:none"></canvas>
 
   <div class="mic-dock no-print">
     <button type="button" class="mic-btn" id="micBtn" aria-label="Микрофон">
@@ -94,17 +91,18 @@
         <line x1="8" y1="22" x2="16" y2="22"></line>
       </svg>
     </button>
-    <div class="mic-status" id="micStatus">Нажмите микрофон и продиктуйте заказ</div>
+    <div class="mic-status" id="micStatus">Нажмите на микрофон внизу и продиктуйте работы</div>
   </div>
 
   <script src="pin.js"></script>
-  <script src="price.js?v=7"></script>
-  <script src="pricelist.js?v=7"></script>
-  <script src="dict.js?v=7"></script>
-  <script src="voice.js?v=7"></script>
-  <script src="print.js?v=7"></script>
-  <script src="act.js?v=7"></script>
-  <script src="jpg.js?v=7"></script>
-  <script src="storage.js?v=7"></script>
+  <script src="price.js?v=4"></script>
+  <script src="pricelist.js?v=4"></script>
+  <script src="dict.js?v=4"></script>
+  <script src="voice.js?v=4"></script>
+  <script src="qrcode.min.js"></script>
+  <script src="print.js?v=4"></script>
+  <script src="act.js?v=4"></script>
+  <script src="jpg.js?v=4"></script>
+  <script src="storage.js?v=4"></script>
 </body>
 </html>

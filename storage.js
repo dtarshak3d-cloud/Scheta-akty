@@ -71,6 +71,40 @@ function deleteOrder(idx) {
   renderArchive();
 }
 
+async function fetchIncomingOrders() {
+  const box = $('incomingList');
+  if (!box) return;
+  box.innerHTML = '<div style="font-size:12px;color:#555">Загружаем заказы из базы...</div>';
+  const pinVal = sessionStorage.getItem('zakaz_pin') || (typeof LAB_PIN !== 'undefined' ? String(LAB_PIN).trim() : '2012');
+  try {
+    const res = await fetch(`${GAS_URL}?action=getOrders&pin=${encodeURIComponent(pinVal)}`);
+    const data = await res.json();
+    window._incOrders = data.orders || [];
+    if (!window._incOrders.length) { box.innerHTML = '<div style="font-size:12px;color:#555">Новых нарядов пока нет</div>'; return; }
+    box.innerHTML = window._incOrders.map((o, i) => `
+      <div style="background:#EEF4FA;border:1px solid #141414;padding:8px;margin-bottom:6px;border-radius:3px">
+        <div style="font-size:12px;font-weight:800">${o.id} • ${o.doc || 'Без врача'}</div>
+        <div style="font-size:11px;color:#333;margin:3px 0">${o.type || '—'} (${o.mat || '—'})</div>
+        <div style="font-size:10.5px;color:#555">${o.note || ''}</div>
+        <button type="button" class="btn-green" style="margin-top:5px;padding:5px 8px;font-size:11px" onclick="importOrderToCalc(${i})">➔ Выставить счёт по наряду</button>
+      </div>
+    `).join('');
+  } catch (e) {
+    box.innerHTML = '<div style="font-size:12px;color:#D93838">Ошибка загрузки: ' + e.message + '</div>';
+  }
+}
+
+function importOrderToCalc(idx) {
+  const o = (window._incOrders || [])[idx];
+  if (!o) return;
+  $('fDoc').value = o.doc || '';
+  $('fPat').value = String(o.id || '').replace(/^№\d+\s*—\s*/, '');
+  const fullDesc = [o.type, o.mat, o.implant, o.raw].filter(Boolean).join(' ');
+  $('rawText').value = fullDesc;
+  if (typeof parseVoiceText === 'function') parseVoiceText(fullDesc);
+  document.querySelector('[data-tab="calc"]').click();
+}
+
 async function sendToLab() {
   if (!items.length) { $('statusMsg').textContent = 'Добавьте хотя бы одну позицию в смету'; return; }
   const btn = $('sendBtn');
@@ -125,6 +159,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initSpeech();
   renderPriceList();
   renderArchive();
+  if ($('syncOrdersBtn')) $('syncOrdersBtn').onclick = fetchIncomingOrders;
   $('parseBtn').onclick = () => parseVoiceText($('rawText').value);
   $('addManualBtn').onclick = () => { items.push({ name: 'Новая работа', qty: 1, price: 0 }); renderItems(); };
   $('fDisc').oninput = renderItems;
