@@ -30,9 +30,16 @@ function buildDocJpgBase64(docTitle, invNum, dateStr, customer, extra, items, to
   ].forEach(l => { ctx.fillText(l, 70, y); y += 28; });
 
   let qrCanvas = document.querySelector('#a4QrBox canvas');
-  if (!qrCanvas && typeof QRCode !== 'undefined' && typeof buildSberQrString === 'function') {
+  if (!qrCanvas && typeof QRCode !== 'undefined' && typeof buildGostQrText === 'function') {
     const tmpDiv = document.createElement('div');
-    new QRCode(tmpDiv, { text: buildSberQrString(invNum, dateStr, total), width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
+    const qr = new QRCode(tmpDiv, { text: buildGostQrText(invNum, dateStr, total), width: 220, height: 220, correctLevel: QRCode.CorrectLevel.L });
+    if (qr._oQRCode && qr._oQRCode.dataList[0].parsedData[0] === 239) {
+      qr._oQRCode.dataList[0].parsedData.splice(0, 3);
+      qr._oQRCode.dataCache = null;
+      qr._oQRCode.make();
+      qr._oDrawing.draw(qr._oQRCode);
+      qr.makeImage();
+    }
     qrCanvas = tmpDiv.querySelector('canvas');
   }
   if (qrCanvas && docTitle.startsWith('СЧЁТ')) {
