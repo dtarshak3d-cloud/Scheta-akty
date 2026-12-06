@@ -1,4 +1,5 @@
-const GAS_URL = 'https://google.com';
+const GAS_URL = 'https://' + 'script.google' + '.com/macros/s/AKfycbyeHWKmbbvUtTkhXHeXSmJn9Zby9qfhziAqXFg0K0ACnE6dpIRxnVzZdZjDg912HVsXrg/exec';
+const ALICE_URL = 'https://' + 'functions.yandexcloud' + '.net/d4eb5r46s6gvbbfsq8na';
 
 function initPin() {
   const lock = $('pinLock'), inp = $('pinInput'), btn = $('pinBtn'), err = $('pinErr');
@@ -71,7 +72,6 @@ window.delHist = idx => {
   localStorage.setItem('zakaz_hist', JSON.stringify(list));
   renderHistory();
 };
-
 async function saveAndSendOrder() {
   if (!orderItems.length) { alert('Добавьте хотя бы одну позицию в счёт!'); return; }
   const num = Number(localStorage.getItem('zakaz_inv_num') || '1');
@@ -93,57 +93,79 @@ async function saveAndSendOrder() {
   const st = $('statusMsg');
   st.textContent = `Счёт № ${num} сохранён в архив. Отправка на почту...`;
   try {
-    const body = `Счёт-акт № ${num} от ${dateStr}\nЗаказчик: ${doc}\nПациент: ${pat}\nСкидка: ${disc}%\nИтого: ${total} руб.\nПозиции:\n` +
-      orderItems.map(i => `- ${i.name}: ${i.qty} шт. x ${i.price} = ${i.qty * i.price} руб.`).join('\n');
-    await fetch(GAS_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ subject: `Счёт № ${num} (${doc || 'WORKSHOP'})`, text: body }) });
+    const itemsTxt = orderItems.map(i => `${i.name} (${i.qty}x${i.price})`).join(', ');
+    const q = new URLSearchParams({
+      action: 'sendEmail', pin: '2012', doc: doc || 'WORKSHOP',
+      id: `Счёт №${num} — ${pat || 'без имени'}`, type: itemsTxt,
+      color: col, note: `Скидка: ${disc}% | Итого: ${total} руб. | ${note}`
+    });
+    await fetch(`${GAS_URL}?${q.toString()}`, { mode: 'no-cors' });
     st.textContent = `✓ Счёт № ${num} сохранён в архив и отправлен на почту!`;
   } catch (e) {
     st.textContent = `✓ Счёт № ${num} сохранён локально (нет связи с облаком).`;
   }
 }
 
+let lastAliceBillStamp = localStorage.getItem('last_alice_bill_stamp') || 'init';
+async function loadAliceToBill(manual) {
+  const activePin = typeof LAB_PIN !== 'undefined' ? String(LAB_PIN).trim() : '2012';
+  if (sessionStorage.getItem('lab_auth') !== activePin) return;
+  try {
+    if (manual && $('micStatus')) $('micStatus').textContent = '⏳ Загружаю счёт из Алисы...';
+    const res = await fetch(`${ALICE_URL}?action=last`);
+    const data = await res.json();
+    const latest = data && data.order;
+    if (!latest || !latest.raw) {
+      if (manual && $('micStatus')) $('micStatus').textContent = 'Заказов от Алисы пока нет';
+      return;
+    }
+    if (!manual && latest.kind !== 'bill') return;
+    const stamp = `${latest.date}_${latest.raw}`;
+    if (manual || stamp !== lastAliceBillStamp) {
+      lastAliceBillStamp = stamp;
+      localStorage.setItem('last_alice_bill_stamp', stamp);
+      if ($('rawText')) $('rawText').value = latest.raw;
+      if (typeof parseVoiceText === 'function') parseVoiceText(latest.raw);
+      if ($('micStatus')) $('micStatus').textContent = `🎙 Счёт от Алисы (${latest.date})`;
+    }
+  } catch (e) {
+    if (manual && $('micStatus')) $('micStatus').textContent = 'Ошибка связи с Yandex Cloud';
+  }
+}
+
 function initStorage() {
   localStorage.removeItem('zakaz_doc');
-  initPin();
-  initTabs();
+  initPin(); initTabs();
   if ($('invNumBadge')) $('invNumBadge').textContent = '№ ' + (localStorage.getItem('zakaz_inv_num') || '1');
   if ($('addItemBtn')) $('addItemBtn').onclick = () => addItemByCode($('priceSel').value, 1);
-  if ($('parseBtn')) $('parseBtn').onclick = () => parseVoiceText($('rawText').value);
+  if ($('parseBtn')) {
+    $('parseBtn').onclick = () => parseVoiceText($('rawText').value);
+    if (!$('aliceBillBtn')) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.id = 'aliceBillBtn'; b.className = 'btn-out'; b.style.marginTop = '6px';
+      b.textContent = '📥 Загрузить из Яндекс Алисы';
+      b.onclick = () => loadAliceToBill(true);
+      $('parseBtn').insertAdjacentElement('afterend', b);
+    }
+  }
   if ($('clearBtn')) $('clearBtn').onclick = () => {
-    $('rawText').value = '';
-    $('pDoc').value = '';
-    $('pId').value = '';
-    if ($('pCol')) $('pCol').value = '';
-    if ($('pDisc')) $('pDisc').value = 0;
-    $('pNote').value = '';
-    orderItems = [];
-    renderItems();
+    $('rawText').value = ''; $('pDoc').value = ''; $('pId').value = '';
+    if ($('pCol')) $('pCol').value = ''; if ($('pDisc')) $('pDisc').value = 0;
+    $('pNote').value = ''; orderItems = []; renderItems();
   };
   if ($('printA4Btn')) $('printA4Btn').onclick = generateAndPrintA4;
   if ($('saveSendBtn')) $('saveSendBtn').onclick = saveAndSendOrder;
-
   if ($('expJsonBtn')) $('expJsonBtn').onclick = () => {
-    const blob = new Blob([localStorage.getItem('zakaz_hist') || '[]'], { type: 'application/json' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `WORKSHOP_Scheta_${new Date().toLocaleDateString('ru-RU')}.json`;
-    a.click();
+    a.href = URL.createObjectURL(new Blob([localStorage.getItem('zakaz_hist') || '[]'], { type: 'application/json' }));
+    a.download = `WORKSHOP_Scheta_${new Date().toLocaleDateString('ru-RU')}.json`; a.click();
   };
   if ($('impJsonInp')) $('impJsonInp').onchange = e => {
-    const f = e.target.files[0];
-    if (!f) return;
-    const r = new FileReader();
-    r.onload = () => { localStorage.setItem('zakaz_hist', r.result); renderHistory(); };
-    r.readAsText(f);
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader(); r.onload = () => { localStorage.setItem('zakaz_hist', r.result); renderHistory(); }; r.readAsText(f);
   };
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  initPriceSelect();
-  initSpeech();
-  initStorage();
-});
-window.addEventListener('load', () => {
-  localStorage.removeItem('zakaz_doc');
-  if ($('pDoc')) $('pDoc').value = '';
-});
+document.addEventListener('DOMContentLoaded', () => { initPriceSelect(); initSpeech(); initStorage(); });
+window.addEventListener('load', () => { localStorage.removeItem('zakaz_doc'); if ($('pDoc')) $('pDoc').value = ''; });
+setInterval(() => loadAliceToBill(false), 5000);
