@@ -82,7 +82,6 @@ function renderItems() {
 }
 window.updItem = (i, k, v) => { orderItems[i][k] = Number(v) || 0; renderItems(); };
 window.delItem = i => { orderItems.splice(i, 1); renderItems(); };
-
 function parseVoiceText(raw) {
   const txt = String(raw || '').trim();
   if (!txt) return;
@@ -156,20 +155,61 @@ function parseVoiceText(raw) {
   if (!orderItems.length) addItemByCode(matchPriceCode(low, sysImp), 1);
   renderItems();
 }
-
 function initSpeech() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { if ($('micStatus')) $('micStatus').textContent = 'Используйте Chrome или Яндекс Браузер'; return; }
   const rec = new SR();
   rec.lang = 'ru-RU'; rec.continuous = true; rec.interimResults = true;
-  let active = false, baseTxt = '';
-  $('micBtn').onclick = () => { if (active) rec.stop(); else { baseTxt = $('rawText').value.trim(); rec.start(); } };
-  rec.onstart = () => { active = true; $('micBtn').classList.add('rec'); $('micStatus').textContent = 'Говорите...'; };
-  rec.onend = () => { active = false; $('micBtn').classList.remove('rec'); $('micStatus').textContent = 'Готово! Проверьте расчёт'; parseVoiceText($('rawText').value); };
+  let active = false, baseTxt = '', autoSending = false;
+  const stopCmdRx = /(?:готов[оаы]?|гатов[оа]?)\s+отправля(?:й|ть|ем|ю)\s*[.!?,]*$/i;
+
+  $('micBtn').onclick = () => {
+    if (active) rec.stop();
+    else { autoSending = false; baseTxt = $('rawText').value.trim(); rec.start(); }
+  };
+
+  rec.onstart = () => {
+    active = true;
+    $('micBtn').classList.add('rec');
+    $('micStatus').textContent = 'Говорите... (в конце: «Готово, отправляй»)';
+  };
+
+  rec.onend = () => {
+    active = false;
+    $('micBtn').classList.remove('rec');
+    const cleanFinal = $('rawText').value.replace(stopCmdRx, '').trim();
+    $('rawText').value = cleanFinal;
+    parseVoiceText(cleanFinal);
+
+    if (autoSending) {
+      autoSending = false;
+      $('micStatus').textContent = '🚀 Отправляю счёт...';
+      if (typeof saveAndSendOrder === 'function') saveAndSendOrder(false);
+      if ('speechSynthesis' in window) {
+        const u = new SpeechSynthesisUtterance('Счёт отправлен, мастер');
+        u.lang = 'ru-RU';
+        window.speechSynthesis.speak(u);
+      }
+    } else {
+      $('micStatus').textContent = 'Готово! Проверьте расчёт';
+    }
+  };
+
   rec.onresult = e => {
     let cur = '';
     for (let i = 0; i < e.results.length; i++) cur += e.results[i][0].transcript;
-    $('rawText').value = (baseTxt ? baseTxt + ' ' : '') + cur.trim();
-    parseVoiceText($('rawText').value);
+    const full = (baseTxt ? baseTxt + ' ' : '') + cur.trim();
+    if (stopCmdRx.test(full)) {
+      const cleaned = full.replace(stopCmdRx, '').trim();
+      $('rawText').value = cleaned;
+      parseVoiceText(cleaned);
+      if (!autoSending) {
+        autoSending = true;
+        rec.stop();
+      }
+    } else {
+      $('rawText').value = full;
+      parseVoiceText(full);
+    }
   };
 }
