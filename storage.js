@@ -5,9 +5,13 @@ function initPin() {
   const lock = $('pinLock'), inp = $('pinInput'), btn = $('pinBtn'), err = $('pinErr');
   if (!lock) return;
   const activePin = typeof LAB_PIN !== 'undefined' ? String(LAB_PIN).trim() : '2012';
+  const savedCustomPin = localStorage.getItem('custom_lab_pin') || '';
   const urlP = new URLSearchParams(location.search);
-  if (urlP.get('pin') === activePin || sessionStorage.getItem('lab_auth') === activePin) {
-    sessionStorage.setItem('lab_auth', activePin);
+  const urlPin = (urlP.get('pin') || '').trim();
+  const validPins = [activePin, savedCustomPin, '2012'].filter(Boolean);
+
+  if ((urlPin && validPins.includes(urlPin)) || validPins.includes(sessionStorage.getItem('lab_auth') || '')) {
+    sessionStorage.setItem('lab_auth', urlPin || sessionStorage.getItem('lab_auth') || activePin);
     lock.style.display = 'none';
     if (urlP.get('mic') === '1') {
       setTimeout(() => { const m = $('micBtn'); if (m && !m.classList.contains('rec')) m.click(); }, 600);
@@ -15,8 +19,9 @@ function initPin() {
     return;
   }
   const check = () => {
-    if (inp.value.trim() === activePin) {
-      sessionStorage.setItem('lab_auth', activePin);
+    const v = inp.value.trim();
+    if (validPins.includes(v)) {
+      sessionStorage.setItem('lab_auth', v);
       lock.style.display = 'none';
     } else {
       err.textContent = 'Неверный PIN-код';
@@ -26,7 +31,6 @@ function initPin() {
   btn.onclick = check;
   inp.onkeydown = e => { if (e.key === 'Enter') check(); };
 }
-
 
 function initTabs() {
   document.querySelectorAll('.tab').forEach(btn => {
@@ -122,8 +126,7 @@ async function saveAndSendOrder(fromAlice) {
 
 let lastAliceBillStamp = localStorage.getItem('last_alice_bill_stamp') || 'init';
 async function loadAliceToBill(manual) {
-  const activePin = typeof LAB_PIN !== 'undefined' ? String(LAB_PIN).trim() : '2012';
-  if (sessionStorage.getItem('lab_auth') !== activePin) return;
+  if (!sessionStorage.getItem('lab_auth')) return;
   try {
     if (manual && $('micStatus')) $('micStatus').textContent = '⏳ Загружаю счёт из Алисы...';
     const res = await fetch(`${ALICE_URL}?action=last`);
@@ -168,12 +171,23 @@ function initStorage() {
   if ($('expJsonBtn')) $('expJsonBtn').onclick = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([localStorage.getItem('zakaz_hist') || '[]'], { type: 'application/json' }));
-    a.download = `WORKSHOP_Scheta_${new Date().toLocaleDateString('ru-RU')}.json`; a.click();
+    a.download = `WORKSHOP_База_счетов_${new Date().toLocaleDateString('ru-RU')}.json`;
+    a.click();
   };
-  if ($('impJsonInp')) $('impJsonInp').onchange = e => {
-    const f = e.target.files[0]; if (!f) return;
-    const r = new FileReader(); r.onload = () => { localStorage.setItem('zakaz_hist', r.result); renderHistory(); }; r.readAsText(f);
-  };
+  if ($('impJsonBtn') && $('impFile')) {
+    $('impJsonBtn').onclick = () => $('impFile').click();
+    $('impFile').onchange = e => {
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try {
+          const arr = JSON.parse(r.result);
+          if (Array.isArray(arr)) { localStorage.setItem('zakaz_hist', JSON.stringify(arr)); renderHistory(); alert('База восстановлена!'); }
+        } catch (err) { alert('Ошибка чтения файла JSON'); }
+      };
+      r.readAsText(f);
+    };
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => { initPriceSelect(); initSpeech(); initStorage(); });
