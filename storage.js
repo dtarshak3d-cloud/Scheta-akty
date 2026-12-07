@@ -5,7 +5,15 @@ function initPin() {
   const lock = $('pinLock'), inp = $('pinInput'), btn = $('pinBtn'), err = $('pinErr');
   if (!lock) return;
   const activePin = typeof LAB_PIN !== 'undefined' ? String(LAB_PIN).trim() : '2012';
-  if (sessionStorage.getItem('lab_auth') === activePin) { lock.style.display = 'none'; return; }
+  const urlP = new URLSearchParams(location.search);
+  if (urlP.get('pin') === activePin || sessionStorage.getItem('lab_auth') === activePin) {
+    sessionStorage.setItem('lab_auth', activePin);
+    lock.style.display = 'none';
+    if (urlP.get('mic') === '1') {
+      setTimeout(() => { const m = $('micBtn'); if (m && !m.classList.contains('rec')) m.click(); }, 600);
+    }
+    return;
+  }
   const check = () => {
     if (inp.value.trim() === activePin) {
       sessionStorage.setItem('lab_auth', activePin);
@@ -18,6 +26,7 @@ function initPin() {
   btn.onclick = check;
   inp.onkeydown = e => { if (e.key === 'Enter') check(); };
 }
+
 
 function initTabs() {
   document.querySelectorAll('.tab').forEach(btn => {
